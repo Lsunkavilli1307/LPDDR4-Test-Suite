@@ -1,0 +1,9 @@
+# Soak: long unattended runs (hours to a day). Run overnight with a fan and a 4 A supply.
+FSP-01   # gate
+FSP-04   # repeated switching
+FSP-08   # 24-hour soak with automatic scaling
+DI-02    # memory test across almost all of memory
+RF-02    # data survives a long idle period
+SR-02    # retention for different sleep durations
+SR-03    # 100 sleep and wake cycles
+PD-03    # thousands of idle-to-active transitions

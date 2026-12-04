@@ -1,0 +1,25 @@
+# Run output (board specific; archive what you want to keep)
+results/*
+!results/README.md
+!results/.gitkeep
+
+# Local board overrides
+config/local.conf
+
+# Kernel module build output
+kernel/emctool/*.ko
+kernel/emctool/*.o
+kernel/emctool/*.mod
+kernel/emctool/*.mod.c
+kernel/emctool/.*.cmd
+kernel/emctool/Module.symvers
+kernel/emctool/modules.order
+kernel/emctool/.tmp_versions/
+
+# Python / editors
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+*.swp
+~$*.xlsx

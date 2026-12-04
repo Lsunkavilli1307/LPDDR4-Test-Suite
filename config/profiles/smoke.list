@@ -1,0 +1,8 @@
+# Smoke: quick bench check (about 15 minutes). Run first on a new board or setup.
+FSP-01   # speeds and speed readout (gates all FSP tests)
+DI-01    # full pattern memory test at each speed
+DI-03    # DBI data patterns
+ID-01    # manufacturer and revision (emctool)
+ID-02    # density and width (emctool)
+TMP-01   # MR4 at room temperature (emctool)
+PD-01    # idle power-saving enabled (emctool)

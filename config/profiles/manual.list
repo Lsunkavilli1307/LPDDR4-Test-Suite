@@ -1,0 +1,6 @@
+# Manual: needs an operator for reboots or power cycling. Use a serial console.
+FSP-09   # reboot from the high speed (20 cycles)
+BT-01    # repeated cold power cycles
+BT-02    # training results repeatable across cold boots
+BT-03    # boot right after the board has been hot
+BT-04    # recovery after power is lost during boot

@@ -1,0 +1,40 @@
+id,area,name,environment,tags,status,path
+FSP-01,01-fsp-dvfs,Test setup: supported speeds and speed readout,user,,implemented,tests/01-fsp-dvfs/FSP-01
+FSP-02,01-fsp-dvfs,"Switch up: 204 → 1600 MHz with data, memory test and bandwidth",user,,placeholder,tests/01-fsp-dvfs/FSP-02
+FSP-03,01-fsp-dvfs,"Switch down: 1600 → 204 MHz with data, memory test and bandwidth",user,,placeholder,tests/01-fsp-dvfs/FSP-03
+FSP-04,01-fsp-dvfs,"Repeated switching: round trips, fast switching and random timing",user,long,placeholder,tests/01-fsp-dvfs/FSP-04
+FSP-05,01-fsp-dvfs,Requests for speeds the board does not support,user,,placeholder,tests/01-fsp-dvfs/FSP-05
+FSP-06,01-fsp-dvfs,Automatic speed scaling follows load,user,,placeholder,tests/01-fsp-dvfs/FSP-06
+FSP-07,01-fsp-dvfs,Two requesters at the same time,user,,placeholder,tests/01-fsp-dvfs/FSP-07
+FSP-08,01-fsp-dvfs,24-hour soak with automatic scaling,user,long,placeholder,tests/01-fsp-dvfs/FSP-08
+FSP-09,01-fsp-dvfs,Reboot from the high speed,user,manual,placeholder,tests/01-fsp-dvfs/FSP-09
+FSP-10,01-fsp-dvfs,Controller settings after switching,kernel,emctool,placeholder,tests/01-fsp-dvfs/FSP-10
+DI-01,02-data-integrity,Full pattern memory test at each speed,user,,placeholder,tests/02-data-integrity/DI-01
+DI-02,02-data-integrity,Memory test across almost all of memory,user,long,placeholder,tests/02-data-integrity/DI-02
+DI-03,02-data-integrity,Data patterns that trigger read data bus inversion,user,,placeholder,tests/02-data-integrity/DI-03
+DI-04,02-data-integrity,Maximum memory traffic at the high speed,user,,placeholder,tests/02-data-integrity/DI-04
+RF-01,03-refresh,Refresh interval meets the limit at 204 MHz,kernel,emctool,placeholder,tests/03-refresh/RF-01
+RF-02,03-refresh,Untouched data survives a long idle period,user,long,placeholder,tests/03-refresh/RF-02
+RF-03,03-refresh,Refresh keeps up under heavy traffic,user,,placeholder,tests/03-refresh/RF-03
+TMP-01,04-temperature-mr4,MR4 reports a normal temperature at room temperature,kernel,emctool,placeholder,tests/04-temperature-mr4/TMP-01
+TMP-02,04-temperature-mr4,Refresh follows MR4 as the board heats up,kernel,emctool long heat,placeholder,tests/04-temperature-mr4/TMP-02
+TMP-03,04-temperature-mr4,Speed switching and data are correct when hot,kernel,emctool heat,placeholder,tests/04-temperature-mr4/TMP-03
+SR-01,05-self-refresh,Sleep and wake at each speed,user,,placeholder,tests/05-self-refresh/SR-01
+SR-02,05-self-refresh,Data retention for different sleep durations,user,long,placeholder,tests/05-self-refresh/SR-02
+SR-03,05-self-refresh,Repeated sleep and wake cycles,user,long,placeholder,tests/05-self-refresh/SR-03
+SR-04,05-self-refresh,Sleep while the board is hot,user,heat,placeholder,tests/05-self-refresh/SR-04
+SR-05,05-self-refresh,Speed changes requested while the system goes to sleep,user,,placeholder,tests/05-self-refresh/SR-05
+PD-01,06-power-down,Idle power-saving features are enabled,kernel,emctool,placeholder,tests/06-power-down/PD-01
+PD-02,06-power-down,The DRAM really enters power-down and self-refresh when idle,kernel,emctool,placeholder,tests/06-power-down/PD-02
+PD-03,06-power-down,Data is correct across thousands of idle-to-active transitions,user,long,placeholder,tests/06-power-down/PD-03
+BT-01,07-boot-training,Repeated cold power cycles,user,manual,placeholder,tests/07-boot-training/BT-01
+BT-02,07-boot-training,Training results are repeatable across cold boots,user,manual,placeholder,tests/07-boot-training/BT-02
+BT-03,07-boot-training,Boot right after the board has been hot,user,manual heat,placeholder,tests/07-boot-training/BT-03
+BT-04,07-boot-training,Recovery after power is lost during boot,user,manual,placeholder,tests/07-boot-training/BT-04
+PT-01,08-periodic-training,Memory stays correct through a heat-up and cool-down at 1600 MHz,kernel,emctool long heat,placeholder,tests/08-periodic-training/PT-01
+PT-02,08-periodic-training,Same heat-up and cool-down at 204 MHz (comparison),kernel,emctool long heat,placeholder,tests/08-periodic-training/PT-02
+ID-01,09-device-identity,Manufacturer and revision,kernel,emctool,implemented,tests/09-device-identity/ID-01
+ID-02,09-device-identity,Density and data width match the board,kernel,emctool,placeholder,tests/09-device-identity/ID-02
+ID-03,09-device-identity,ZQ calibration resistor is connected,kernel,emctool,placeholder,tests/09-device-identity/ID-03
+ID-04,09-device-identity,Row-hammer limit reported by the DRAM,kernel,emctool,placeholder,tests/09-device-identity/ID-04
+ID-05,09-device-identity,Mode-register reads are reliable at high speed and under load,kernel,emctool,placeholder,tests/09-device-identity/ID-05

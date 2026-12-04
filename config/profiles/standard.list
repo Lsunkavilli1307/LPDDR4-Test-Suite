@@ -1,0 +1,23 @@
+# Standard: every unattended test that finishes in about an hour or less.
+FSP-01
+FSP-02
+FSP-03
+FSP-05
+FSP-06
+FSP-07
+FSP-10
+DI-01
+DI-03
+DI-04
+RF-01
+RF-03
+TMP-01
+SR-01
+SR-05
+PD-01
+PD-02
+ID-01
+ID-02
+ID-03
+ID-04
+ID-05

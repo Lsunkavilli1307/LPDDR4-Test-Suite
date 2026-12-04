@@ -1,0 +1,20 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y shellcheck python3-openpyxl
+      - name: Lint and runner checks
+        run: make lint
+      - name: Generated files are up to date
+        run: |
+          python3 tools/import_xlsx.py
+          git diff --exit-code -- tests docs/test-plan.md kernel/emctool/emctool.c

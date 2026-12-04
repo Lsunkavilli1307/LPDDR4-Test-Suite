@@ -1,0 +1,295 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""lpddr4-test: runner for the LPDDR4 validation suite (Jetson Nano P3450).
+
+Usage examples:
+    ./lpddr4-test list                      # every test with its status and tags
+    ./lpddr4-test list --profile smoke      # tests in a profile
+    ./lpddr4-test info DI-01                # full specification of one test
+    sudo ./lpddr4-test run FSP-01 ID-01     # run selected tests
+    sudo ./lpddr4-test run --profile smoke  # run a profile
+    sudo ./lpddr4-test run --area 02-data-integrity
+    sudo ./lpddr4-test run --all            # everything except manual tests
+    ./lpddr4-test report results/<run>      # print the summary of a past run
+
+Must stay compatible with Python 3.6 (the default on L4T R32 / Ubuntu 18.04).
+"""
+import argparse
+import csv
+import json
+import os
+import platform
+import subprocess
+import sys
+import time
+from collections import OrderedDict
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+CATALOG = os.path.join(ROOT, "tests", "catalog.csv")
+PROFILES = os.path.join(ROOT, "config", "profiles")
+
+RESULTS = {0: "PASS", 1: "FAIL", 2: "BLOCKED", 3: "SKIPPED", 4: "NOT_IMPLEMENTED", 130: "ABORTED"}
+# Tests that gate others: when the gate does not pass, the dependants are BLOCKED.
+GATES = {"FSP-01": lambda tid: tid.startswith("FSP-") and tid != "FSP-01"}
+
+USE_COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+COLORS = {"PASS": "32", "FAIL": "31", "BLOCKED": "33", "ERROR": "31", "ABORTED": "31"}
+
+
+def color(result):
+    code = COLORS.get(result)
+    return "\033[{}m{}\033[0m".format(code, result) if USE_COLOR and code else result
+
+
+def load_catalog():
+    with open(CATALOG, encoding="utf-8") as f:
+        tests = OrderedDict((row["id"], row) for row in csv.DictReader(f))
+    for t in tests.values():
+        t["tags"] = t["tags"].split()
+    return tests
+
+
+def load_profile(name):
+    path = os.path.join(PROFILES, name + ".list")
+    if not os.path.exists(path):
+        names = sorted(p[:-5] for p in os.listdir(PROFILES) if p.endswith(".list"))
+        sys.exit("unknown profile '{}'. Available: {}".format(name, ", ".join(names)))
+    ids = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.split("#", 1)[0].strip()
+            if line:
+                ids.append(line)
+    return ids
+
+
+def select(tests, args):
+    """Return the test ids chosen by the command-line filters, in catalog order."""
+    ids = list(tests)
+    explicit = bool(getattr(args, "ids", None))
+    if explicit:
+        unknown = [i for i in args.ids if i.upper() not in tests]
+        if unknown:
+            sys.exit("unknown test id(s): " + ", ".join(unknown))
+        wanted = {i.upper() for i in args.ids}
+        ids = [i for i in ids if i in wanted]
+    if args.profile:
+        wanted = set(load_profile(args.profile))
+        ids = [i for i in ids if i in wanted]
+        explicit = True
+    if args.area:
+        ids = [i for i in ids if tests[i]["area"] == args.area or tests[i]["area"][3:] == args.area]
+    if args.tag:
+        ids = [i for i in ids if args.tag in tests[i]["tags"]]
+    if getattr(args, "implemented", False):
+        ids = [i for i in ids if tests[i]["status"] == "implemented"]
+    # manual tests only run when named explicitly, by profile, or with --include-manual
+    if not explicit and not getattr(args, "include_manual", True):
+        ids = [i for i in ids if "manual" not in tests[i]["tags"]]
+    return ids
+
+
+# ---------------------------------------------------------------- commands
+
+def cmd_list(args):
+    tests = load_catalog()
+    ids = select(tests, args)
+    print("{:<7} {:<12} {:<7} {:<22} {}".format("ID", "STATUS", "ENV", "TAGS", "NAME"))
+    for i in ids:
+        t = tests[i]
+        print("{:<7} {:<12} {:<7} {:<22} {}".format(
+            i, t["status"], t["environment"], ",".join(t["tags"]) or "-", t["name"]))
+    n_impl = sum(1 for i in ids if tests[i]["status"] == "implemented")
+    print("\n{} tests, {} implemented".format(len(ids), n_impl))
+
+
+def cmd_info(args):
+    tests = load_catalog()
+    tid = args.id.upper()
+    if tid not in tests:
+        sys.exit("unknown test id: " + args.id)
+    with open(os.path.join(ROOT, tests[tid]["path"], "README.md"), encoding="utf-8") as f:
+        print(f.read())
+
+
+def cmd_check(_args):
+    return subprocess.call([os.path.join(ROOT, "scripts", "check_env.sh")])
+
+
+def run_one(test, run_dir, log):
+    tdir = os.path.join(run_dir, test["id"])
+    os.makedirs(tdir, exist_ok=True)
+    env = dict(os.environ, LPDDR4_ROOT=ROOT, TEST_ARTIFACTS=tdir)
+    script = os.path.join(ROOT, test["path"], "test.sh")
+    start = time.time()
+    with open(os.path.join(tdir, "output.log"), "w", encoding="utf-8") as out:
+        proc = subprocess.Popen(["bash", script], env=env, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, universal_newlines=True)
+        try:
+            for line in proc.stdout:
+                sys.stdout.write(line)
+                out.write(line)
+                log.write(line)
+            code = proc.wait()
+        except KeyboardInterrupt:
+            proc.terminate()
+            proc.wait()
+            code = 130
+    return RESULTS.get(code, "ERROR"), code, time.time() - start
+
+
+def read_measurements(tdir):
+    path = os.path.join(tdir, "measurements.tsv")
+    data = OrderedDict()
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                key, _, value = line.rstrip("\n").partition("\t")
+                data[key] = value
+    return data
+
+
+def write_summary(run_dir, meta, rows):
+    with open(os.path.join(run_dir, "summary.csv"), "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(["id", "name", "result", "exit_code", "duration_s", "note"])
+        for r in rows:
+            w.writerow([r["id"], r["name"], r["result"], r["exit_code"], r["duration_s"], r["note"]])
+    with open(os.path.join(run_dir, "summary.json"), "w", encoding="utf-8") as f:
+        json.dump({"run": meta, "results": rows}, f, indent=2)
+    counts = OrderedDict()
+    for r in rows:
+        counts[r["result"]] = counts.get(r["result"], 0) + 1
+    lines = ["# LPDDR4 validation run {}".format(meta["run_id"]), "",
+             "| Field | Value |", "|---|---|"]
+    for k in ("board", "host", "kernel", "l4t", "started", "finished", "git_commit"):
+        lines.append("| {} | {} |".format(k, meta.get(k, "")))
+    lines += ["", "**Totals:** " + ", ".join("{} {}".format(v, k) for k, v in counts.items()), "",
+              "| ID | Name | Result | Duration (s) | Note |", "|---|---|---|---|---|"]
+    for r in rows:
+        lines.append("| {id} | {name} | **{result}** | {duration_s} | {note} |".format(**r))
+    with open(os.path.join(run_dir, "summary.md"), "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    return counts
+
+
+def sh(cmd):
+    try:
+        return subprocess.check_output(cmd, shell=True, stderr=subprocess.DEVNULL,
+                                       universal_newlines=True).strip()
+    except subprocess.CalledProcessError:
+        return ""
+
+
+def cmd_run(args):
+    tests = load_catalog()
+    ids = select(tests, args)
+    if not ids:
+        sys.exit("no tests selected")
+    if args.dry_run:
+        for i in ids:
+            print(i, tests[i]["name"])
+        return 0
+    if os.geteuid() != 0:
+        print("warning: not running as root; most tests will be BLOCKED (use sudo)", file=sys.stderr)
+
+    run_id = time.strftime("%Y%m%d-%H%M%S") + "_" + platform.node()
+    run_dir = os.path.abspath(os.path.join(args.results or os.path.join(ROOT, "results"), run_id))
+    os.makedirs(run_dir)
+    meta = OrderedDict([
+        ("run_id", run_id),
+        ("board", sh("tr -d '\\0' < /proc/device-tree/model")),
+        ("host", platform.node()),
+        ("kernel", platform.release()),
+        ("l4t", sh("head -1 /etc/nv_tegra_release")),
+        ("git_commit", sh("git -C '{}' describe --always --dirty".format(ROOT))),
+        ("started", time.strftime("%Y-%m-%dT%H:%M:%S%z")),
+        ("tests", ids),
+    ])
+    with open(os.path.join(run_dir, "sysinfo.txt"), "w", encoding="utf-8") as f:
+        subprocess.call([os.path.join(ROOT, "scripts", "collect_sysinfo.sh")], stdout=f,
+                        stderr=subprocess.STDOUT)
+
+    rows, blocked_by = [], {}
+    with open(os.path.join(run_dir, "run.log"), "w", encoding="utf-8") as log:
+        for n, i in enumerate(ids, 1):
+            t = tests[i]
+            print("\n[{}/{}] {} {}".format(n, len(ids), i, t["name"]))
+            note = ""
+            if i in blocked_by:
+                result, code, dur = "BLOCKED", 2, 0.0
+                note = "gate {} did not pass".format(blocked_by[i])
+            else:
+                result, code, dur = run_one(t, run_dir, log)
+                if i in GATES and result != "PASS":
+                    for j in ids:
+                        if GATES[i](j):
+                            blocked_by[j] = i
+            m = read_measurements(os.path.join(run_dir, i))
+            rows.append(OrderedDict([("id", i), ("name", t["name"]), ("result", result),
+                                     ("exit_code", code), ("duration_s", round(dur, 1)),
+                                     ("note", note), ("measurements", m)]))
+            print("[{}/{}] {} -> {}".format(n, len(ids), i, color(result)))
+            if result == "ABORTED" or (args.stop_on_fail and result in ("FAIL", "ERROR")):
+                break
+    meta["finished"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    counts = write_summary(run_dir, meta, rows)
+    print("\nSummary: " + ", ".join("{} {}".format(v, color(k)) for k, v in counts.items()))
+    print("Results: " + run_dir)
+    return 1 if any(k in counts for k in ("FAIL", "ERROR", "ABORTED")) else 0
+
+
+def cmd_report(args):
+    path = os.path.join(args.run_dir, "summary.md")
+    if not os.path.exists(path):
+        sys.exit("no summary.md in " + args.run_dir)
+    with open(path, encoding="utf-8") as f:
+        print(f.read())
+
+
+def main():
+    p = argparse.ArgumentParser(prog="lpddr4-test", description=__doc__.split("\n")[0])
+    sub = p.add_subparsers(dest="cmd")
+
+    def filters(sp):
+        sp.add_argument("--profile", help="run the tests listed in config/profiles/<name>.list")
+        sp.add_argument("--area", help="only this area, e.g. 02-data-integrity or data-integrity")
+        sp.add_argument("--tag", help="only tests with this tag (emctool, manual, long, heat)")
+        sp.add_argument("--implemented", action="store_true", help="only automated tests")
+
+    sp = sub.add_parser("list", help="list tests")
+    filters(sp)
+    sp.set_defaults(func=cmd_list, ids=None, include_manual=True)
+
+    sp = sub.add_parser("info", help="show the specification of one test")
+    sp.add_argument("id")
+    sp.set_defaults(func=cmd_info)
+
+    sp = sub.add_parser("check", help="check that the board is ready to run the suite")
+    sp.set_defaults(func=cmd_check)
+
+    sp = sub.add_parser("run", help="run tests and write a results directory")
+    sp.add_argument("ids", nargs="*", help="test ids, e.g. FSP-01 DI-01")
+    filters(sp)
+    sp.add_argument("--all", action="store_true", help="every test (manual ones need --include-manual)")
+    sp.add_argument("--include-manual", action="store_true", help="also run tests that need an operator")
+    sp.add_argument("--stop-on-fail", action="store_true", help="stop at the first FAIL")
+    sp.add_argument("--results", help="results base directory (default: results/)")
+    sp.add_argument("--dry-run", action="store_true", help="only print what would run")
+    sp.set_defaults(func=cmd_run)
+
+    sp = sub.add_parser("report", help="print the summary of a past run")
+    sp.add_argument("run_dir")
+    sp.set_defaults(func=cmd_report)
+
+    args = p.parse_args()
+    if not args.cmd:
+        p.print_help()
+        return 2
+    if args.cmd == "run" and not (args.ids or args.profile or args.area or args.tag or args.all):
+        p.error("run: name test ids or use --profile, --area, --tag or --all")
+    return args.func(args) or 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

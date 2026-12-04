@@ -1,0 +1,6 @@
+# Thermal: needs the board heated (fan off and stress load, or a heat gun). Operator present.
+TMP-02
+TMP-03
+SR-04
+PT-01
+PT-02

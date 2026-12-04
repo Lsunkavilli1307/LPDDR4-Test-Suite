@@ -1,0 +1,3 @@
+external-sources=true
+# Tests source lib/ through $LPDDR4_ROOT, which shellcheck cannot resolve.
+disable=SC1091

@@ -1,0 +1,3 @@
+# Copy to config/local.conf (git-ignored) to override config/board.conf for your board.
+# Example: use a bigger memtester size for short tests.
+# MEMTESTER_SIZE="512M"
